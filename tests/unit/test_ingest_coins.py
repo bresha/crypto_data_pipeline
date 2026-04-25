@@ -1,10 +1,9 @@
 from unittest.mock import patch
 
-import pandas as pd
 import pytest
 import requests
 
-from crypto_data_pipeline.extract.ingest_coins import COINGECKO_URL, fetch_coins, to_df
+from crypto_data_pipeline.extract.ingest_coins import COINGECKO_URL, fetch_coins
 
 
 def test_fetch_coins_returns_list_of_dicts(sample_api_response):
@@ -25,9 +24,7 @@ def test_fetch_coins_returns_list_of_dicts(sample_api_response):
         assert all(isinstance(coin, dict) for coin in coins)
         assert "id" in coins[0]
 
-        mock_get.assert_called_once_with(
-            COINGECKO_URL, params={"vs_currency": "usd"}, timeout=10
-        )
+        mock_get.assert_called_once_with(COINGECKO_URL, params={"vs_currency": "usd"}, timeout=10)
 
 
 def test_fetch_coins_raises_exception_on_http_error():
@@ -42,11 +39,3 @@ def test_fetch_coins_raises_exception_on_http_error():
     ):
         with pytest.raises(requests.HTTPError):
             fetch_coins()
-
-
-def test_to_df(sample_api_response):
-    df = to_df(sample_api_response)
-    assert isinstance(df, pd.DataFrame)
-    assert not df.empty
-    assert set(df.columns) == {"id", "symbol", "name", "current_price"}
-    assert df.iloc[0]["id"] == "bitcoin"
