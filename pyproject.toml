@@ -19,4 +19,18 @@ build-backend = "poetry.core.masonry.api"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.3"
+ruff = "^0.15.12"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]  # E=style, F=errors, I=imports
+
+[tool.ruff.format]
+quote-style = "double"
 
