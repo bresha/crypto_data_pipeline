@@ -1,0 +1,119 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "trino.fullname" . }}
+  labels:
+    {{- include "trino.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.coordinator.replicas }}
+  selector:
+    matchLabels:
+      {{- include "trino.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "trino.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: query-engine
+    spec:
+      containers:
+        - name: trino
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              cp -Lr /etc/trino-template/. /etc/trino/
+              mkdir -p /etc/trino/catalog
+              POLARIS_CREDENTIAL="${POLARIS_CLIENT_ID}:${POLARIS_CLIENT_SECRET}"
+              cat > /etc/trino/catalog/{{ .Values.catalog.name }}.properties <<EOF
+              connector.name=iceberg
+              iceberg.catalog.type=rest
+              iceberg.rest-catalog.uri={{ include "trino.polarisUrl" . }}/api/catalog
+              iceberg.rest-catalog.warehouse={{ .Values.catalog.warehouse }}
+              iceberg.rest-catalog.security=OAUTH2
+              iceberg.rest-catalog.oauth2.credential=${POLARIS_CREDENTIAL}
+              iceberg.rest-catalog.oauth2.scope=PRINCIPAL_ROLE:ALL
+              iceberg.rest-catalog.oauth2.server-uri={{ include "trino.polarisOAuth2ServerUri" . }}
+              iceberg.rest-catalog.vended-credentials-enabled=false
+              fs.native-s3.enabled=true
+              s3.endpoint={{ include "trino.s3Endpoint" . }}
+              s3.region=${AWS_REGION}
+              s3.path-style-access=true
+              s3.aws-access-key=${AWS_ACCESS_KEY_ID}
+              s3.aws-secret-key=${AWS_SECRET_ACCESS_KEY}
+              EOF
+              exec /usr/lib/trino/bin/run-trino
+          env:
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "trino.secretName" . }}
+                  key: MINIO_ROOT_USER
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "trino.secretName" . }}
+                  key: MINIO_ROOT_PASSWORD
+            - name: AWS_REGION
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "trino.secretName" . }}
+                  key: {{ .Values.s3.regionKey }}
+            - name: POLARIS_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.polaris.credentialsSecretName }}
+                  key: POLARIS_CLIENT_ID
+            - name: POLARIS_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.polaris.credentialsSecretName }}
+                  key: POLARIS_CLIENT_SECRET
+            {{- with .Values.polaris.realm }}
+            - name: POLARIS_REALM
+              value: {{ . | quote }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          readinessProbe:
+            httpGet:
+              path: /v1/info
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /v1/info
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            failureThreshold: 6
+          volumeMounts:
+            - name: config-template
+              mountPath: /etc/trino-template
+            - name: config
+              mountPath: /etc/trino
+            - name: data
+              mountPath: /data/trino
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config-template
+          configMap:
+            name: {{ include "trino.fullname" . }}-config
+        - name: config
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+{{- end }}

@@ -1,0 +1,64 @@
+enabled: true
+
+global:
+  secretName: lakehouse-secrets
+
+image:
+  repository: apache/superset
+  tag: "4.1.1"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8088
+
+secretName: null
+
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  auth:
+    usernameKey: SUPERSET_POSTGRES_USER
+    passwordKey: SUPERSET_POSTGRES_PASSWORD
+    databaseKey: SUPERSET_POSTGRES_DB
+  service:
+    port: 5432
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: null
+
+externalDatabase:
+  sqlAlchemyConn: null
+
+superset:
+  secretKeyName: SUPERSET_SECRET_KEY
+  installTrinoDriver: true
+  pipPackages:
+    - "apache-superset[trino]"
+    - "psycopg2-binary"
+
+trino:
+  databaseName: Trino
+  username: superset
+  host: null
+  port: 8080
+  catalog: iceberg
+  schema: coins
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClassName: null
+  mountPath: /app/superset_home
+
+resources: {}
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

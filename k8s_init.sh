@@ -322,6 +322,14 @@ fi
 # Helm deployment
 print_header "Helm Deployment"
 
+kubectl delete job "$RELEASE-airflow-init" \
+  --namespace "$NAMESPACE" \
+  --ignore-not-found
+
+kubectl delete job "$RELEASE-polaris-init" \
+  --namespace "$NAMESPACE" \
+  --ignore-not-found
+
 HELM_ARGS=(
   "upgrade" "--install" "$RELEASE"
   "$CHART"
@@ -366,4 +374,6 @@ echo "  kubectl port-forward -n $NAMESPACE svc/$RELEASE-minio 9000:9000"
 echo "  kubectl port-forward -n $NAMESPACE svc/$RELEASE-polaris 8181:8181"
 echo "  kubectl port-forward -n $NAMESPACE svc/$RELEASE-spark-jupyter 8888:8888"
 echo "  kubectl port-forward -n $NAMESPACE svc/$RELEASE-airflow 8080:8080"
+echo "  kubectl port-forward -n $NAMESPACE svc/$RELEASE-trino 8081:8080"
+echo "  kubectl port-forward -n $NAMESPACE svc/$RELEASE-superset 8088:8088"
 print_success "Done!"

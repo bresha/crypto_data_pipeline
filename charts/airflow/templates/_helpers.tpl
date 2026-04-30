@@ -29,7 +29,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- if .Values.externalDatabase.sqlAlchemyConn -}}
 {{ .Values.externalDatabase.sqlAlchemyConn }}
 {{- else -}}
-postgresql+psycopg2://{{ .Values.postgresql.auth.username }}:{{ .Values.postgresql.auth.password }}@{{ include "airflow.postgresqlName" . }}:{{ .Values.postgresql.service.port }}/{{ .Values.postgresql.auth.database }}
+postgresql+psycopg2://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "airflow.postgresqlName" . }}:{{ .Values.postgresql.service.port }}/$(POSTGRES_DB)
 {{- end -}}
 {{- end }}
 
@@ -54,21 +54,33 @@ postgresql+psycopg2://{{ .Values.postgresql.auth.username }}:{{ .Values.postgres
   value: "$(POD_IP)"
 - name: AIRFLOW__CORE__EXECUTOR
   value: {{ .Values.executor | quote }}
-- name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+- name: POSTGRES_USER
   valueFrom:
     secretKeyRef:
-      name: {{ include "airflow.fullname" . }}-config
-      key: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+      name: {{ include "airflow.secretName" . }}
+      key: POSTGRES_USER
+- name: POSTGRES_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "airflow.secretName" . }}
+      key: POSTGRES_PASSWORD
+- name: POSTGRES_DB
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "airflow.secretName" . }}
+      key: POSTGRES_DB
+- name: AIRFLOW__DATABASE__SQL_ALCHEMY_CONN
+  value: "postgresql+psycopg2://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "airflow.postgresqlName" . }}:{{ .Values.postgresql.service.port }}/$(POSTGRES_DB)"
 - name: AIRFLOW__CORE__FERNET_KEY
   valueFrom:
     secretKeyRef:
-      name: {{ include "airflow.fullname" . }}-config
-      key: AIRFLOW__CORE__FERNET_KEY
+      name: {{ include "airflow.secretName" . }}
+      key: AIRFLOW_FERNET_KEY
 - name: AIRFLOW__WEBSERVER__SECRET_KEY
   valueFrom:
     secretKeyRef:
-      name: {{ include "airflow.fullname" . }}-config
-      key: AIRFLOW__WEBSERVER__SECRET_KEY
+      name: {{ include "airflow.secretName" . }}
+      key: AIRFLOW_WEBSERVER_SECRET_KEY
 - name: AIRFLOW__CORE__LOAD_EXAMPLES
   value: {{ .Values.airflow.loadExamples | quote }}
 - name: AIRFLOW_CONN_{{ .Values.spark.connectionId | replace "-" "_" | upper }}
@@ -78,7 +90,10 @@ postgresql+psycopg2://{{ .Values.postgresql.auth.username }}:{{ .Values.postgres
 - name: POLARIS_URI
   value: {{ include "airflow.polarisUri" . | quote }}
 - name: AWS_REGION
-  value: {{ .Values.env.AWS_REGION | quote }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "airflow.secretName" . }}
+      key: AWS_REGION
 - name: AWS_ACCESS_KEY_ID
   valueFrom:
     secretKeyRef:

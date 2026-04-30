@@ -34,11 +34,6 @@ init:
   enabled: true
   backoffLimit: 3
   createUser: true
-  username: admin
-  password: admin
-  firstName: admin
-  lastName: admin
-  email: admin@example.com
 
 postgresql:
   enabled: true
@@ -46,10 +41,6 @@ postgresql:
     repository: postgres
     tag: "16-alpine"
     pullPolicy: IfNotPresent
-  auth:
-    username: airflow
-    password: airflow
-    database: airflow
   service:
     port: 5432
   persistence:
@@ -61,8 +52,6 @@ externalDatabase:
   sqlAlchemyConn: null
 
 airflow:
-  fernetKey: "temporary-dev-fernet-key-change-me"
-  webserverSecretKey: "temporary-dev-webserver-secret-key-change-me"
   loadExamples: "false"
 
 spark:

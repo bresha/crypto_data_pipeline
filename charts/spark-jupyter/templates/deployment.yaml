@@ -60,7 +60,10 @@ spec:
                   key: AWS_SECRET_ACCESS_KEY
 
             - name: AWS_REGION
-              value: {{ .Values.env.AWS_REGION | quote }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.global.secretName }}
+                  key: AWS_REGION
 
             - name: POLARIS_URI
               value: {{ include "spark-jupyter.polarisUri" . | quote }}

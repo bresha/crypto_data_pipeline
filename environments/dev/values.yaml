@@ -40,3 +40,14 @@ airflow:
   logs:
     persistence:
       size: 5Gi
+
+trino:
+  enabled: true
+
+superset:
+  enabled: true
+  postgresql:
+    persistence:
+      size: 10Gi
+  persistence:
+    size: 5Gi

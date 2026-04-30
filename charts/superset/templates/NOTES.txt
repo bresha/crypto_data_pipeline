@@ -1,0 +1,9 @@
+Superset is available inside the cluster at:
+  http://{{ include "superset.fullname" . }}:{{ .Values.service.port }}
+
+Port-forward locally with:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "superset.fullname" . }} 8088:{{ .Values.service.port }}
+
+Default login:
+  username: configured by SUPERSET_ADMIN_USERNAME in {{ include "superset.secretName" . }}
+  password: configured by SUPERSET_ADMIN_PASSWORD in {{ include "superset.secretName" . }}

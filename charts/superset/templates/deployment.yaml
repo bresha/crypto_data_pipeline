@@ -1,0 +1,187 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "superset.fullname" . }}
+  labels:
+    {{- include "superset.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "superset.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: bi
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+      labels:
+        {{- include "superset.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: bi
+    spec:
+      containers:
+        - name: superset
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - /bin/sh
+            - -ec
+          args:
+            - |
+              {{- if .Values.superset.installTrinoDriver }}
+              pip install --no-cache-dir{{ range .Values.superset.pipPackages }} {{ . | quote }}{{ end }}
+              {{- end }}
+              python - <<'PY'
+              import os
+              import socket
+              import time
+
+              host = os.environ["SUPERSET_POSTGRES_HOST"]
+              port = int(os.environ["SUPERSET_POSTGRES_PORT"])
+              deadline = time.time() + 120
+
+              while True:
+                  try:
+                      socket.create_connection((host, port), timeout=2).close()
+                      break
+                  except OSError:
+                      if time.time() > deadline:
+                          raise
+                      time.sleep(2)
+              PY
+              superset db upgrade
+              superset fab create-admin \
+                --username "$ADMIN_USERNAME" \
+                --firstname "$ADMIN_FIRST_NAME" \
+                --lastname "$ADMIN_LAST_NAME" \
+                --email "$ADMIN_EMAIL" \
+                --password "$ADMIN_PASSWORD" || true
+              superset init
+              python - <<'PY'
+              import os
+
+              from superset import db
+              from superset.app import create_app
+
+              app = create_app()
+              with app.app_context():
+                  from superset.models.core import Database
+
+                  database_name = os.environ["TRINO_DATABASE_NAME"]
+                  sqlalchemy_uri = os.environ["TRINO_SQLALCHEMY_URI"]
+
+                  database = (
+                      db.session.query(Database)
+                      .filter_by(database_name=database_name)
+                      .one_or_none()
+                  )
+                  if database is None:
+                      database = Database(database_name=database_name)
+                      db.session.add(database)
+
+                  database.set_sqlalchemy_uri(sqlalchemy_uri)
+                  database.expose_in_sqllab = True
+                  database.allow_run_async = False
+                  db.session.commit()
+              PY
+              exec superset run -h 0.0.0.0 -p {{ .Values.service.port }}
+          env:
+            - name: SUPERSET_CONFIG_PATH
+              value: /app/pythonpath/superset_config.py
+            - name: SUPERSET_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: {{ .Values.superset.secretKeyName }}
+            - name: ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: SUPERSET_ADMIN_USERNAME
+            - name: ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: SUPERSET_ADMIN_PASSWORD
+            - name: ADMIN_FIRST_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: SUPERSET_ADMIN_FIRST_NAME
+            - name: ADMIN_LAST_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: SUPERSET_ADMIN_LAST_NAME
+            - name: ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: SUPERSET_ADMIN_EMAIL
+            - name: SUPERSET_POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: {{ .Values.postgresql.auth.usernameKey }}
+            - name: SUPERSET_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: {{ .Values.postgresql.auth.passwordKey }}
+            - name: SUPERSET_POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "superset.secretName" . }}
+                  key: {{ .Values.postgresql.auth.databaseKey }}
+            - name: SUPERSET_POSTGRES_HOST
+              value: {{ include "superset.postgresqlName" . | quote }}
+            - name: SUPERSET_POSTGRES_PORT
+              value: {{ .Values.postgresql.service.port | quote }}
+            - name: SUPERSET_META_DB_URI
+              value: "postgresql+psycopg2://$(SUPERSET_POSTGRES_USER):$(SUPERSET_POSTGRES_PASSWORD)@{{ include "superset.postgresqlName" . }}:{{ .Values.postgresql.service.port }}/$(SUPERSET_POSTGRES_DB)"
+            - name: TRINO_SQLALCHEMY_URI
+              value: "trino://{{ .Values.trino.username }}@{{ include "superset.trinoHost" . }}:{{ .Values.trino.port }}/{{ .Values.trino.catalog }}/{{ .Values.trino.schema }}"
+            - name: TRINO_DATABASE_NAME
+              value: {{ .Values.trino.databaseName | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.port }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 15
+            failureThreshold: 12
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            failureThreshold: 6
+          volumeMounts:
+            - name: config
+              mountPath: /app/pythonpath
+            - name: home
+              mountPath: {{ .Values.persistence.mountPath }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "superset.fullname" . }}-config
+        - name: home
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "superset.fullname" . }}-home
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+{{- end }}

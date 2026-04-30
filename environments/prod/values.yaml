@@ -52,3 +52,16 @@ airflow:
     persistence:
       size: 100Gi
       storageClassName: standard-rwo
+
+trino:
+  enabled: true
+
+superset:
+  enabled: true
+  postgresql:
+    persistence:
+      size: 100Gi
+      storageClassName: standard-rwo
+  persistence:
+    size: 100Gi
+    storageClassName: standard-rwo

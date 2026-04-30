@@ -19,4 +19,4 @@ Configuration:
   - Spark Master: {{ include "spark-jupyter.masterUrl" . }}
   - Polaris URI: {{ include "spark-jupyter.polarisUri" . }}
   - S3/MinIO: http://{{ .Release.Name }}-minio:9000
-  - AWS Region: {{ .Values.env.AWS_REGION }}
+  - AWS Region: configured by AWS_REGION in {{ .Values.global.secretName }}

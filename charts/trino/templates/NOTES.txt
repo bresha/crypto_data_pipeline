@@ -1,0 +1,5 @@
+Trino is available inside the cluster at:
+  http://{{ include "trino.fullname" . }}:{{ .Values.service.port }}
+
+Port-forward locally with:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "trino.fullname" . }} 8081:{{ .Values.service.port }}

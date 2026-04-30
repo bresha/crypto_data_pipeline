@@ -10,9 +10,6 @@ minio:
     tag: latest
     pullPolicy: IfNotPresent
 
-  rootUser: minioadmin
-  rootPassword: minioadmin
-
   service:
     type: ClusterIP
     apiPort: 9000
@@ -93,9 +90,6 @@ spark-jupyter:
     masterUrl: null
 
   env:
-    AWS_ACCESS_KEY_ID: minioadmin
-    AWS_SECRET_ACCESS_KEY: minioadmin
-    AWS_REGION: us-east-1
     POLARIS_URI: null
     POLARIS_REALM: default-realm
 
@@ -127,7 +121,6 @@ airflow:
     masterUrl: null
 
   env:
-    AWS_REGION: us-east-1
     POLARIS_URI: null
     POLARIS_REALM: null
 
@@ -152,3 +145,80 @@ airflow:
   scripts:
     persistence:
       enabled: false
+
+
+trino:
+  enabled: true
+
+  image:
+    repository: trinodb/trino
+    tag: "476"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8080
+
+  catalog:
+    name: iceberg
+    warehouse: coins
+
+  polaris:
+    url: null
+    oauth2ServerUri: null
+    credentialsSecretName: polaris-init-service-credentials
+
+  s3:
+    endpoint: null
+    regionKey: AWS_REGION
+
+  query:
+    maxMemory: 1GB
+    maxMemoryPerNode: 512MB
+    heapHeadroomPerNode: 256MB
+
+
+superset:
+  enabled: true
+
+  global:
+    secretName: lakehouse-secrets
+
+  image:
+    repository: apache/superset
+    tag: "4.1.1"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8088
+
+  superset:
+    secretKeyName: SUPERSET_SECRET_KEY
+    installTrinoDriver: true
+    pipPackages:
+      - "apache-superset[trino]"
+      - "psycopg2-binary"
+
+  postgresql:
+    enabled: true
+    auth:
+      usernameKey: SUPERSET_POSTGRES_USER
+      passwordKey: SUPERSET_POSTGRES_PASSWORD
+      databaseKey: SUPERSET_POSTGRES_DB
+    persistence:
+      enabled: true
+      size: 10Gi
+
+  trino:
+    databaseName: Trino
+    username: superset
+    host: null
+    port: 8080
+    catalog: iceberg
+    schema: coins
+
+  persistence:
+    enabled: true
+    size: 5Gi
+    storageClassName: null

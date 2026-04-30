@@ -1,0 +1,48 @@
+enabled: true
+
+global:
+  secretName: lakehouse-secrets
+
+image:
+  repository: trinodb/trino
+  tag: "476"
+  pullPolicy: IfNotPresent
+
+jvm:
+  maxHeapSize: 1G
+
+query:
+  maxMemory: 1GB
+  maxMemoryPerNode: 512MB
+  heapHeadroomPerNode: 256MB
+
+secretName: null
+
+service:
+  type: ClusterIP
+  port: 8080
+
+coordinator:
+  replicas: 1
+
+catalog:
+  name: iceberg
+  warehouse: coins
+
+polaris:
+  url: null
+  oauth2ServerUri: null
+  realm: null
+  credentialsSecretName: polaris-init-service-credentials
+
+s3:
+  endpoint: null
+  regionKey: AWS_REGION
+
+resources: {}
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

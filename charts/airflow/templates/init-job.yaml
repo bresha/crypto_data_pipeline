@@ -34,15 +34,40 @@ spec:
                 --conn-host {{ include "airflow.sparkMasterUrl" . | quote }} || true
               {{- if .Values.init.createUser }}
               airflow users create \
-                --username {{ .Values.init.username | quote }} \
-                --password {{ .Values.init.password | quote }} \
-                --firstname {{ .Values.init.firstName | quote }} \
-                --lastname {{ .Values.init.lastName | quote }} \
+                --username "$AIRFLOW_USER" \
+                --password "$AIRFLOW_PASSWORD" \
+                --firstname "$AIRFLOW_FIRST_NAME" \
+                --lastname "$AIRFLOW_LAST_NAME" \
                 --role Admin \
-                --email {{ .Values.init.email | quote }} || true
+                --email "$AIRFLOW_EMAIL" || true
               {{- end }}
           env:
             {{- include "airflow.commonEnv" . | nindent 12 }}
+            - name: AIRFLOW_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.secretName" . }}
+                  key: AIRFLOW_USER
+            - name: AIRFLOW_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.secretName" . }}
+                  key: AIRFLOW_PASSWORD
+            - name: AIRFLOW_FIRST_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.secretName" . }}
+                  key: AIRFLOW_FIRST_NAME
+            - name: AIRFLOW_LAST_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.secretName" . }}
+                  key: AIRFLOW_LAST_NAME
+            - name: AIRFLOW_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "airflow.secretName" . }}
+                  key: AIRFLOW_EMAIL
           volumeMounts:
             {{- include "airflow.volumeMounts" . | nindent 12 }}
       volumes:

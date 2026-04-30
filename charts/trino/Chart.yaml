@@ -1,0 +1,6 @@
+apiVersion: v2
+name: trino
+description: Trino coordinator for querying Iceberg tables through Polaris
+type: application
+version: 0.1.0
+appVersion: "476"
