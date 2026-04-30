@@ -8,6 +8,10 @@ models:
         description: Stable CoinGecko coin identifier.
         tests:
           - not_null
+      - name: snapshot_date
+        description: Date grain used for merging one silver row per coin per source day.
+        tests:
+          - not_null
       - name: symbol
         description: Lowercase trading symbol.
         tests:

@@ -1,8 +1,15 @@
 {{ config(
     materialized='incremental',
+    incremental_strategy='merge',
+    unique_key=['coin_id', 'snapshot_date'],
+    on_schema_change='append_new_columns',
     alias='silver_coins',
     views_enabled=false
 ) }}
+
+{% set backfill_start_date = var('backfill_start_date', none) %}
+{% set backfill_end_date = var('backfill_end_date', none) %}
+{% set lookback_days = var('lookback_days', 2) %}
 
 with bronze as (
     select
@@ -18,19 +25,22 @@ with bronze as (
     from {{ source('coins', 'bronze_coins') }}
 ),
 
-latest_source_day as (
-    select max(cast(last_updated_at as date)) as source_day
-    from bronze
-    where last_updated_at is not null
-),
-
-daily_rows as (
+filtered_bronze as (
     select *
     from bronze
-    cross join latest_source_day
     where coin_id is not null
       and last_updated_at is not null
-      and cast(last_updated_at as date) = source_day
+
+    {% if backfill_start_date and backfill_end_date %}
+      and cast(last_updated_at as date)
+        between date '{{ backfill_start_date }}' and date '{{ backfill_end_date }}'
+    {% elif backfill_start_date %}
+      and cast(last_updated_at as date) >= date '{{ backfill_start_date }}'
+    {% elif backfill_end_date %}
+      and cast(last_updated_at as date) <= date '{{ backfill_end_date }}'
+    {% else %}
+      and last_updated_at >= cast(current_timestamp - interval '{{ lookback_days }}' day as timestamp(6))
+    {% endif %}
 ),
 
 deduplicated as (
@@ -40,12 +50,13 @@ deduplicated as (
             partition by coin_id, cast(last_updated_at as date)
             order by last_updated_at desc
         ) as row_num
-    from daily_rows
+    from filtered_bronze
 ),
 
 final as (
     select
         coin_id,
+        cast(last_updated_at as date) as snapshot_date,
         symbol,
         coin_name,
         price_usd,
@@ -61,12 +72,3 @@ final as (
 
 select final.*
 from final
-
-{% if is_incremental() %}
-where not exists (
-    select 1
-    from {{ this }} existing
-    where existing.coin_id = final.coin_id
-      and cast(existing.last_updated_at as date) = cast(final.last_updated_at as date)
-)
-{% endif %}
