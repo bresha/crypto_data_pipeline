@@ -123,6 +123,12 @@ postgresql+psycopg2://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "airflow.
   value: {{ .Values.dbt.mountPath | quote }}
 - name: DBT_PROFILES_DIR
   value: {{ .Values.dbt.mountPath | quote }}
+- name: DBT_BIN
+  value: {{ .Values.dbt.bin | quote }}
+- name: DBT_TARGET_PATH
+  value: {{ .Values.dbt.targetPath | quote }}
+- name: DBT_LOG_PATH
+  value: {{ .Values.dbt.logPath | quote }}
 - name: DBT_TRINO_HOST
   value: {{ printf "%s-trino" .Release.Name | quote }}
 - name: DBT_TRINO_PORT

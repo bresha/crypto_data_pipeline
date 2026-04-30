@@ -102,6 +102,9 @@ scripts:
 
 dbt:
   mountPath: /opt/airflow/dbt
+  bin: /home/airflow/.local/bin/dbt
+  targetPath: /tmp/dbt_target
+  logPath: /tmp/dbt_logs
   persistence:
     enabled: false
     existingClaim: null
