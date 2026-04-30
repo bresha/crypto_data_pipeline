@@ -1,0 +1,119 @@
+enabled: true
+
+global:
+  secretName: lakehouse-secrets
+
+image:
+  repository: localhost:5000/airflow
+  tag: "2.10.4-python3.10"
+  pullPolicy: IfNotPresent
+
+secretName: null
+
+executor: LocalExecutor
+
+service:
+  type: ClusterIP
+  port: 8080
+
+webserver:
+  replicas: 1
+  command:
+    - airflow
+  args:
+    - webserver
+
+scheduler:
+  replicas: 1
+  command:
+    - airflow
+  args:
+    - scheduler
+
+init:
+  enabled: true
+  backoffLimit: 3
+  createUser: true
+  username: admin
+  password: admin
+  firstName: admin
+  lastName: admin
+  email: admin@example.com
+
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: "16-alpine"
+    pullPolicy: IfNotPresent
+  auth:
+    username: airflow
+    password: airflow
+    database: airflow
+  service:
+    port: 5432
+  persistence:
+    enabled: true
+    size: 10Gi
+    storageClassName: null
+
+externalDatabase:
+  sqlAlchemyConn: null
+
+airflow:
+  fernetKey: "temporary-dev-fernet-key-change-me"
+  webserverSecretKey: "temporary-dev-webserver-secret-key-change-me"
+  loadExamples: "false"
+
+spark:
+  connectionId: spark-default
+  masterUrl: null
+
+env:
+  AWS_REGION: us-east-1
+  POLARIS_URI: null
+  POLARIS_REALM: null
+
+localUpload:
+  enabled: true
+  configMapName: null
+  dagsArchiveKey: dags.tar.gz
+  scriptsArchiveKey: scripts.tar.gz
+  version: ""
+  initContainer:
+    image:
+      repository: busybox
+      tag: "1.36"
+      pullPolicy: IfNotPresent
+
+dags:
+  mountPath: /opt/airflow/dags
+  existingConfigMap: null
+  persistence:
+    enabled: false
+    existingClaim: null
+    size: 1Gi
+    storageClassName: null
+
+logs:
+  persistence:
+    enabled: true
+    existingClaim: null
+    size: 5Gi
+    storageClassName: null
+
+scripts:
+  mountPath: /opt/airflow/scripts
+  persistence:
+    enabled: false
+    existingClaim: null
+    size: 1Gi
+    storageClassName: null
+
+resources: {}
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

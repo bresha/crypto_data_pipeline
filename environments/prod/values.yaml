@@ -1,0 +1,54 @@
+# Production environment values
+# Extends: charts/lakehouse/values.yaml
+
+global:
+  secretName: lakehouse-secrets-prod
+
+minio:
+  enabled: true
+  image:
+    tag: RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772
+    pullPolicy: IfNotPresent
+  persistence:
+    size: 500Gi
+    storageClassName: standard-rwo  # Change to your production storage class
+
+polaris:
+  enabled: true
+  persistence:
+    size: 100Gi
+    storageClassName: standard-rwo
+
+spark:
+  enabled: true
+  master:
+    replicas: 1
+  worker:
+    replicas: 3
+    cores: 4
+    memory: 4G
+
+spark-jupyter:
+  enabled: true
+  persistence:
+    notebooks:
+      size: 100Gi
+      storageClassName: standard-rwo
+    warehouse:
+      size: 500Gi
+      storageClassName: standard-rwo
+
+airflow:
+  enabled: true
+  image:
+    repository: localhost:5000/airflow
+    tag: "2.10.4-python3.10"
+    pullPolicy: IfNotPresent
+  postgresql:
+    persistence:
+      size: 100Gi
+      storageClassName: standard-rwo
+  logs:
+    persistence:
+      size: 100Gi
+      storageClassName: standard-rwo

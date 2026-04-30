@@ -1,0 +1,154 @@
+# Global configuration
+global:
+  secretName: lakehouse-secrets
+
+minio:
+  enabled: true
+
+  image:
+    repository: minio/minio
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  rootUser: minioadmin
+  rootPassword: minioadmin
+
+  service:
+    type: ClusterIP
+    apiPort: 9000
+    consolePort: 9001
+
+  persistence:
+    enabled: true
+    size: 10Gi
+
+
+polaris:
+  enabled: true
+
+  image:
+    repository: apache/polaris
+    tag: latest
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    apiPort: 8181
+    managementPort: 8182
+
+  s3:
+    endpoint: null
+
+  init:
+    enabled: true
+    image:
+      repository: localhost:5000/polaris-init
+      tag: latest
+      pullPolicy: Always
+    backoffLimit: 3
+    ttlSecondsAfterFinished: null
+
+
+spark:
+  enabled: true
+
+  image:
+    repository: localhost:5000/spark
+    tag: "3.5.5"
+    pullPolicy: IfNotPresent
+
+  master:
+    service:
+      type: ClusterIP
+      clusterPort: 7077
+      webPort: 8080
+
+  worker:
+    replicas: 1
+
+  eventLog:
+    enabled: true
+    dir: /home/iceberg/spark-events
+
+  polaris:
+    url: null
+
+  s3:
+    endpoint: null
+
+
+spark-jupyter:
+  enabled: true
+
+  image:
+    repository: localhost:5000/spark-jupyter
+    tag: "3.5.5"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8888
+
+  spark:
+    masterUrl: null
+
+  env:
+    AWS_ACCESS_KEY_ID: minioadmin
+    AWS_SECRET_ACCESS_KEY: minioadmin
+    AWS_REGION: us-east-1
+    POLARIS_URI: null
+    POLARIS_REALM: default-realm
+
+  persistence:
+    notebooks:
+      enabled: true
+      size: 5Gi
+      mountPath: /opt/spark/notebooks
+    warehouse:
+      enabled: true
+      size: 10Gi
+      mountPath: /opt/spark/warehouse
+
+
+airflow:
+  enabled: true
+
+  image:
+    repository: localhost:5000/airflow
+    tag: "2.10.4-python3.10"
+    pullPolicy: IfNotPresent
+
+  service:
+    type: ClusterIP
+    port: 8080
+
+  spark:
+    connectionId: spark-default
+    masterUrl: null
+
+  env:
+    AWS_REGION: us-east-1
+    POLARIS_URI: null
+    POLARIS_REALM: null
+
+  localUpload:
+    enabled: true
+
+  postgresql:
+    enabled: true
+    persistence:
+      enabled: true
+      size: 10Gi
+
+  dags:
+    persistence:
+      enabled: false
+
+  logs:
+    persistence:
+      enabled: true
+      size: 5Gi
+
+  scripts:
+    persistence:
+      enabled: false

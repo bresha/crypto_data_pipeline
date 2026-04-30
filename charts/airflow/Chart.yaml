@@ -1,0 +1,6 @@
+apiVersion: v2
+name: airflow
+description: Airflow webserver and scheduler for submitting Spark jobs
+type: application
+version: 0.1.0
+appVersion: "2.10.4"

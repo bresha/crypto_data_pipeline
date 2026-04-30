@@ -1,0 +1,32 @@
+{{- if .Values.persistence.notebooks.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "spark-jupyter.fullname" . }}-notebooks
+  labels:
+    {{- include "spark-jupyter.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ .Values.persistence.notebooks.storageClassName | default "local-path" | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.notebooks.size }}
+---
+{{- end }}
+
+{{- if .Values.persistence.warehouse.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "spark-jupyter.fullname" . }}-warehouse
+  labels:
+    {{- include "spark-jupyter.labels" . | nindent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ .Values.persistence.warehouse.storageClassName | default "local-path" | quote }}
+  resources:
+    requests:
+      storage: {{ .Values.persistence.warehouse.size }}
+{{- end }}

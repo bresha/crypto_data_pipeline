@@ -1,0 +1,19 @@
+Spark cluster installed.
+
+Master Web UI:
+  kubectl port-forward svc/{{ include "spark.masterName" . }} {{ .Values.master.service.webPort }}:{{ .Values.master.service.webPort }} -n {{ .Release.Namespace }}
+
+  Then open:
+  http://localhost:{{ .Values.master.service.webPort }}
+
+Spark Master URL (for jobs):
+  spark://{{ include "spark.masterName" . }}:{{ .Values.master.service.clusterPort }}
+
+Workers:
+  {{ .Values.worker.replicas }} replicas configured
+
+Example spark-submit (from inside cluster):
+  spark-submit \
+    --master spark://{{ include "spark.masterName" . }}:{{ .Values.master.service.clusterPort }} \
+    --class org.apache.spark.examples.SparkPi \
+    local:///opt/bitnami/spark/examples/jars/spark-examples_2.12-*.jar 1000

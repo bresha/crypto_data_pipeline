@@ -1,0 +1,10 @@
+MinIO installed.
+
+API:
+  kubectl port-forward svc/{{ include "minio.fullname" . }} {{ .Values.service.apiPort }}:{{ .Values.service.apiPort }} -n {{ .Release.Namespace }}
+
+Console:
+  kubectl port-forward svc/{{ include "minio.fullname" . }} {{ .Values.service.consolePort }}:{{ .Values.service.consolePort }} -n {{ .Release.Namespace }}
+
+Secret used:
+  {{ .Values.secretName }}

@@ -1,0 +1,99 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "spark.masterName" . }}
+  labels:
+    {{- include "spark.labels" . | nindent 4 }}
+    app.kubernetes.io/component: master
+spec:
+  replicas: {{ .Values.master.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "spark.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: master
+  template:
+    metadata:
+      labels:
+        {{- include "spark.labels" . | nindent 8 }}
+        app.kubernetes.io/component: master
+    spec:
+      containers:
+        - name: spark-master
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: {{ toYaml .Values.master.command | nindent 12 }}
+          args: {{ toYaml .Values.master.args | nindent 12 }}
+          env:
+            - name: SPARK_MODE
+              value: master
+
+            - name: SPARK_MASTER_PORT
+              value: "7077"
+            - name: SPARK_MASTER_HOST
+              value: "0.0.0.0"
+
+            - name: SPARK_SQL_CATALOG_POLARIS
+              value: org.apache.iceberg.spark.SparkCatalog
+
+            - name: SPARK_SQL_CATALOG_POLARIS_TYPE
+              value: rest
+
+            - name: SPARK_SQL_CATALOG_POLARIS_URI
+              value: {{ include "spark.polarisUrl" . | quote }}
+
+            - name: SPARK_SQL_CATALOG_POLARIS_WAREHOUSE
+              value: s3://warehouse/
+
+            - name: SPARK_HADOOP_FS_S3A_ENDPOINT
+              value: {{ include "spark.s3Endpoint" . | quote }}
+
+            - name: SPARK_HADOOP_FS_S3A_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName | default .Values.global.secretName }}
+                  key: MINIO_ROOT_USER
+
+            - name: SPARK_HADOOP_FS_S3A_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName | default .Values.global.secretName }}
+                  key: MINIO_ROOT_PASSWORD
+
+            - name: SPARK_HADOOP_FS_S3A_PATH_STYLE_ACCESS
+              value: "true"
+
+            - name: SPARK_HADOOP_FS_S3A_IMPL
+              value: org.apache.hadoop.fs.s3a.S3AFileSystem
+            - name: POLARIS_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-init-service-credentials
+                  key: POLARIS_CLIENT_ID
+
+            - name: POLARIS_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-init-service-credentials
+                  key: POLARIS_CLIENT_SECRET
+
+            - name: POLARIS_REALM
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-init-service-credentials
+                  key: POLARIS_REALM
+          ports:
+            - name: cluster
+              containerPort: {{ .Values.master.service.clusterPort }}
+            - name: web
+              containerPort: {{ .Values.master.service.webPort }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+{{- end }}

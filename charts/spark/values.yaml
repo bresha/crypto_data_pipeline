@@ -1,0 +1,45 @@
+enabled: true
+
+global:
+  secretName: lakehouse-secrets
+
+image:
+  repository: localhost:5000/spark
+  tag: "3.5.5"
+  pullPolicy: IfNotPresent
+
+master:
+  replicas: 1
+  command:
+    - /opt/spark/bin/spark-class
+  args:
+    - org.apache.spark.deploy.master.Master
+  service:
+    type: ClusterIP
+    clusterPort: 7077
+    webPort: 8080
+
+worker:
+  replicas: 2
+  command:
+    - /opt/spark/bin/spark-class
+  args: []
+  webPort: 8081
+  cores: 2
+  memory: 2G
+
+secretName: null
+
+polaris:
+  url: null
+
+s3:
+  endpoint: null
+
+resources: {}
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

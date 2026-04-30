@@ -1,0 +1,32 @@
+apiVersion: v2
+name: lakehouse
+description: Umbrella chart for MinIO, Polaris, Spark, Spark Jupyter, and Airflow
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+
+dependencies:
+  - name: minio
+    version: 0.1.0
+    repository: "file://../minio"
+    condition: minio.enabled
+
+  - name: polaris
+    version: 0.1.0
+    repository: "file://../polaris"
+    condition: polaris.enabled
+
+  - name: spark
+    version: 0.1.0
+    repository: "file://../spark"
+    condition: spark.enabled
+
+  - name: spark-jupyter
+    version: 0.1.0
+    repository: "file://../spark-jupyter"
+    condition: spark-jupyter.enabled
+
+  - name: airflow
+    version: 0.1.0
+    repository: "file://../airflow"
+    condition: airflow.enabled

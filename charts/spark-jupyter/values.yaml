@@ -1,0 +1,32 @@
+global:
+  secretName: lakehouse-secrets
+
+image:
+  repository: localhost:5000/spark-jupyter
+  tag: "3.5.5"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  port: 8888
+
+spark:
+  masterUrl: null
+
+env:
+  AWS_REGION: us-east-1
+  POLARIS_URI: null
+  POLARIS_REALM: default
+
+persistence:
+  notebooks:
+    enabled: true
+    size: 5Gi
+    mountPath: /opt/spark/notebooks
+    storageClassName: local-path
+
+  warehouse:
+    enabled: true
+    size: 10Gi
+    mountPath: /opt/spark/warehouse
+    storageClassName: local-path

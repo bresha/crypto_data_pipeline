@@ -1,0 +1,50 @@
+{{- if and .Values.enabled .Values.init.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "airflow.fullname" . }}-init
+  labels:
+    {{- include "airflow.labels" . | nindent 4 }}
+    app.kubernetes.io/component: init
+spec:
+  backoffLimit: {{ .Values.init.backoffLimit }}
+  template:
+    metadata:
+      annotations:
+        checksum/local-upload: {{ .Values.localUpload.version | quote }}
+      labels:
+        {{- include "airflow.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: init
+    spec:
+      restartPolicy: OnFailure
+      {{- include "airflow.localUploadInitContainers" . | nindent 6 }}
+      containers:
+        - name: airflow-init
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - bash
+            - -c
+            - |
+              set -euo pipefail
+              airflow db check --retry 60 --retry-delay 5
+              airflow db migrate
+              airflow connections add {{ .Values.spark.connectionId }} \
+                --conn-type spark \
+                --conn-host {{ include "airflow.sparkMasterUrl" . | quote }} || true
+              {{- if .Values.init.createUser }}
+              airflow users create \
+                --username {{ .Values.init.username | quote }} \
+                --password {{ .Values.init.password | quote }} \
+                --firstname {{ .Values.init.firstName | quote }} \
+                --lastname {{ .Values.init.lastName | quote }} \
+                --role Admin \
+                --email {{ .Values.init.email | quote }} || true
+              {{- end }}
+          env:
+            {{- include "airflow.commonEnv" . | nindent 12 }}
+          volumeMounts:
+            {{- include "airflow.volumeMounts" . | nindent 12 }}
+      volumes:
+        {{- include "airflow.volumes" . | nindent 8 }}
+{{- end }}

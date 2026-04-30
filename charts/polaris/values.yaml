@@ -1,0 +1,41 @@
+enabled: true
+
+global:
+  secretName: lakehouse-secrets
+
+image:
+  repository: apache/polaris
+  tag: 1.4.0
+  pullPolicy: IfNotPresent
+
+secretName: null
+
+service:
+  type: ClusterIP
+  apiPort: 8181
+  managementPort: 8182
+
+s3:
+  endpoint: null
+
+init:
+  enabled: true
+  image:
+    repository: localhost:5000/polaris-init
+    tag: latest
+    pullPolicy: Always
+  backoffLimit: 3
+  ttlSecondsAfterFinished: null
+
+persistence:
+  enabled: true
+  size: 5Gi
+  storageClassName: local-path
+
+resources: {}
+
+nodeSelector: {}
+
+tolerations: []
+
+affinity: {}

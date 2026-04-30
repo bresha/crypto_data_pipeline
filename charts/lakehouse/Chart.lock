@@ -1,0 +1,18 @@
+dependencies:
+- name: minio
+  repository: file://../minio
+  version: 0.1.0
+- name: polaris
+  repository: file://../polaris
+  version: 0.1.0
+- name: spark
+  repository: file://../spark
+  version: 0.1.0
+- name: spark-jupyter
+  repository: file://../spark-jupyter
+  version: 0.1.0
+- name: airflow
+  repository: file://../airflow
+  version: 0.1.0
+digest: sha256:977a3aed4082a85c895933a0d7c0808daae250d829be6b72b8248d92fee7c6ce
+generated: "2026-04-30T10:52:16.043274586+02:00"

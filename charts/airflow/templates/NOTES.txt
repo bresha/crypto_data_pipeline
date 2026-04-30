@@ -1,0 +1,10 @@
+Airflow has been deployed.
+
+Webserver service:
+  {{ include "airflow.fullname" . }}:{{ .Values.service.port }}
+
+Port forward:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "airflow.fullname" . }} 8080:{{ .Values.service.port }}
+
+Spark connection:
+  {{ .Values.spark.connectionId }} -> {{ include "airflow.sparkMasterUrl" . }}

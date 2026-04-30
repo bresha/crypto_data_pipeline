@@ -1,0 +1,99 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "spark-jupyter.fullname" . }}
+  labels:
+    {{- include "spark-jupyter.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "spark-jupyter.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "spark-jupyter.selectorLabels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: jupyter
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 8888
+          readinessProbe:
+            httpGet:
+              path: /api
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /api
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 20
+            failureThreshold: 3
+          env:
+            - name: POD_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+
+            - name: SPARK_LOCAL_IP
+              value: "$(POD_IP)"
+
+            - name: PYSPARK_SUBMIT_ARGS
+              value: "--conf spark.driver.host=$(POD_IP) --conf spark.driver.bindAddress=0.0.0.0 --conf spark.executor.cores=1 --conf spark.cores.max=1 pyspark-shell"
+
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.global.secretName }}
+                  key: AWS_ACCESS_KEY_ID
+
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.global.secretName }}
+                  key: AWS_SECRET_ACCESS_KEY
+
+            - name: AWS_REGION
+              value: {{ .Values.env.AWS_REGION | quote }}
+
+            - name: POLARIS_URI
+              value: {{ include "spark-jupyter.polarisUri" . | quote }}
+
+            - name: POLARIS_CLIENT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-init-service-credentials
+                  key: POLARIS_CLIENT_ID
+
+            - name: POLARIS_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-init-service-credentials
+                  key: POLARIS_CLIENT_SECRET
+
+            - name: POLARIS_REALM
+              valueFrom:
+                secretKeyRef:
+                  name: polaris-init-service-credentials
+                  key: POLARIS_REALM
+
+            - name: SPARK_MASTER_URL
+              value: {{ include "spark-jupyter.masterUrl" . | quote }}
+          volumeMounts:
+            - name: notebooks
+              mountPath: {{ .Values.persistence.notebooks.mountPath }}
+            - name: warehouse
+              mountPath: {{ .Values.persistence.warehouse.mountPath }}
+      volumes:
+        - name: notebooks
+          persistentVolumeClaim:
+            claimName: {{ include "spark-jupyter.fullname" . }}-notebooks
+        - name: warehouse
+          persistentVolumeClaim:
+            claimName: {{ include "spark-jupyter.fullname" . }}-warehouse

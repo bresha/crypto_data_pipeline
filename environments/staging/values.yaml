@@ -1,0 +1,42 @@
+# Staging environment values
+# Extends: charts/lakehouse/values.yaml
+
+global:
+  secretName: lakehouse-secrets
+
+minio:
+  enabled: true
+  persistence:
+    size: 50Gi
+
+polaris:
+  enabled: true
+  persistence:
+    size: 20Gi
+
+spark:
+  enabled: true
+  master:
+    replicas: 1
+  worker:
+    replicas: 2
+
+spark-jupyter:
+  enabled: true
+  persistence:
+    notebooks:
+      size: 20Gi
+    warehouse:
+      size: 50Gi
+
+airflow:
+  enabled: true
+  image:
+    repository: localhost:5000/airflow
+    tag: "2.10.4-python3.10"
+  postgresql:
+    persistence:
+      size: 20Gi
+  logs:
+    persistence:
+      size: 20Gi

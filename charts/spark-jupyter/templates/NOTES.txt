@@ -1,0 +1,22 @@
+1. Get the Jupyter Notebook service IP:
+  kubectl get svc -n {{ .Release.Namespace }} {{ include "spark-jupyter.fullname" . }}
+
+2. Forward the Jupyter port locally:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "spark-jupyter.fullname" . }} 8888:8888
+
+3. Get the Jupyter token/password:
+  kubectl logs -n {{ .Release.Namespace }} deployment/{{ include "spark-jupyter.fullname" . }} | grep token
+
+4. Access Jupyter in your browser:
+  http://localhost:8888
+
+5. Verify Spark connection:
+  - Check Spark master web UI at http://{{ .Release.Name }}-spark-master:8080
+  - Verify S3/MinIO access in Jupyter
+  - Test Polaris catalog connection
+
+Configuration:
+  - Spark Master: {{ include "spark-jupyter.masterUrl" . }}
+  - Polaris URI: {{ include "spark-jupyter.polarisUri" . }}
+  - S3/MinIO: http://{{ .Release.Name }}-minio:9000
+  - AWS Region: {{ .Values.env.AWS_REGION }}

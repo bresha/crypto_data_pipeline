@@ -1,0 +1,42 @@
+{{- if and .Values.enabled .Values.init.enabled }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "polaris.initName" . }}
+  labels:
+    {{- include "polaris.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "1"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ .Values.init.backoffLimit }}
+  {{- if .Values.init.ttlSecondsAfterFinished }}
+  ttlSecondsAfterFinished: {{ .Values.init.ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        {{- include "polaris.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: OnFailure
+      serviceAccountName: {{ include "polaris.initName" . }}
+      containers:
+        - name: polaris-init
+          image: "{{ .Values.init.image.repository }}:{{ .Values.init.image.tag }}"
+          imagePullPolicy: {{ .Values.init.image.pullPolicy }}
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName | default .Values.global.secretName }}
+          env:
+            - name: MINIO_ENDPOINT
+              value: {{ include "polaris.s3Endpoint" . | quote }}
+            - name: POLARIS_URL
+              value: {{ include "polaris.url" . | quote }}
+            - name: POLARIS_HEALTH_URL
+              value: {{ include "polaris.healthUrl" . | quote }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+{{- end }}

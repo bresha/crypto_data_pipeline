@@ -1,0 +1,96 @@
+{{- if .Values.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "polaris.fullname" . }}
+  labels:
+    {{- include "polaris.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "polaris.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "polaris.labels" . | nindent 8 }}
+    spec:
+      containers:
+        - name: polaris
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+
+          ports:
+            - name: api
+              containerPort: {{ .Values.service.apiPort }}
+            - name: management
+              containerPort: {{ .Values.service.managementPort }}
+
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName | default .Values.global.secretName }}
+
+          env:
+            - name: S3_ENDPOINT
+              value: {{ include "polaris.s3Endpoint" . | quote }}
+
+            - name: POLARIS_FEATURES_ALLOW_INSECURE_STORAGE_TYPES
+              value: "true"
+
+            - name: POLARIS_FEATURES_SKIP_CREDENTIAL_SUBSCOPING_INDIRECTION
+              value: "true"
+
+            - name: QUARKUS_HTTP_CORS
+              value: "true"
+
+            - name: QUARKUS_HTTP_CORS_ORIGINS
+              value: "http://localhost:8085"
+
+            - name: QUARKUS_HTTP_CORS_METHODS
+              value: "GET,POST,PUT,DELETE,OPTIONS"
+
+            - name: QUARKUS_HTTP_CORS_HEADERS
+              value: "accept,authorization,content-type"
+
+          volumeMounts:
+            - name: polaris-data
+              mountPath: /opt/polaris/data
+
+          readinessProbe:
+            httpGet:
+              path: /q/health/ready
+              port: management
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 12
+
+          livenessProbe:
+            httpGet:
+              path: /q/health/live
+              port: management
+            initialDelaySeconds: 40
+            periodSeconds: 20
+            failureThreshold: 6
+
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+
+      volumes:
+        - name: polaris-data
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ include "polaris.fullname" . }}-data
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+
+      nodeSelector:
+        {{- toYaml .Values.nodeSelector | nindent 8 }}
+
+      tolerations:
+        {{- toYaml .Values.tolerations | nindent 8 }}
+
+      affinity:
+        {{- toYaml .Values.affinity | nindent 8 }}
+{{- end }}

@@ -1,0 +1,13 @@
+Polaris installed.
+
+API:
+  kubectl port-forward svc/{{ include "polaris.fullname" . }} 8181:8181 -n {{ .Release.Namespace }}
+
+Management / health:
+  kubectl port-forward svc/{{ include "polaris.fullname" . }} 8182:8182 -n {{ .Release.Namespace }}
+
+Health check:
+  curl http://localhost:8182/q/health
+
+Secret used:
+  {{ .Values.secretName }}

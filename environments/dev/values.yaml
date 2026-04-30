@@ -1,0 +1,42 @@
+# Development environment values
+# Extends: charts/lakehouse/values.yaml
+
+global:
+  secretName: lakehouse-secrets
+
+minio:
+  enabled: true
+  persistence:
+    size: 10Gi
+
+polaris:
+  enabled: true
+  persistence:
+    size: 5Gi
+
+spark:
+  enabled: true
+  master:
+    replicas: 1
+  worker:
+    replicas: 1
+
+spark-jupyter:
+  enabled: true
+  persistence:
+    notebooks:
+      size: 5Gi
+    warehouse:
+      size: 10Gi
+
+airflow:
+  enabled: true
+  image:
+    repository: localhost:5000/airflow
+    tag: "2.10.4-python3.10"
+  postgresql:
+    persistence:
+      size: 10Gi
+  logs:
+    persistence:
+      size: 5Gi
