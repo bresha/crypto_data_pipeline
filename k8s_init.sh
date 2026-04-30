@@ -303,19 +303,26 @@ if [[ "$SKIP_LOCAL_UPLOAD" != "true" ]]; then
     exit 1
   fi
 
+  if [[ ! -d "dbt_project" ]]; then
+    print_error "dbt_project directory not found"
+    exit 1
+  fi
+
   tar -czf "$TMP_DIR/dags.tar.gz" -C dags .
   tar -czf "$TMP_DIR/scripts.tar.gz" -C src .
+  tar -czf "$TMP_DIR/dbt_project.tar.gz" -C dbt_project .
 
-  AIRFLOW_LOCAL_UPLOAD_VERSION="$(sha256sum "$TMP_DIR/dags.tar.gz" "$TMP_DIR/scripts.tar.gz" | sha256sum | awk '{print $1}')"
+  AIRFLOW_LOCAL_UPLOAD_VERSION="$(sha256sum "$TMP_DIR/dags.tar.gz" "$TMP_DIR/scripts.tar.gz" "$TMP_DIR/dbt_project.tar.gz" | sha256sum | awk '{print $1}')"
 
   kubectl create configmap "$AIRFLOW_LOCAL_FILES_CONFIGMAP" \
     --namespace "$NAMESPACE" \
     --from-file=dags.tar.gz="$TMP_DIR/dags.tar.gz" \
     --from-file=scripts.tar.gz="$TMP_DIR/scripts.tar.gz" \
+    --from-file=dbt_project.tar.gz="$TMP_DIR/dbt_project.tar.gz" \
     --dry-run=client \
     -o yaml | kubectl apply -f -
 
-  print_success "Uploaded dags/ and src/ to ConfigMap: $AIRFLOW_LOCAL_FILES_CONFIGMAP"
+  print_success "Uploaded dags/, src/, and dbt_project/ to ConfigMap: $AIRFLOW_LOCAL_FILES_CONFIGMAP"
   print_success "Local upload version: $AIRFLOW_LOCAL_UPLOAD_VERSION"
 fi
 

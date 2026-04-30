@@ -68,6 +68,7 @@ localUpload:
   configMapName: null
   dagsArchiveKey: dags.tar.gz
   scriptsArchiveKey: scripts.tar.gz
+  dbtArchiveKey: dbt_project.tar.gz
   version: ""
   initContainer:
     image:
@@ -93,6 +94,14 @@ logs:
 
 scripts:
   mountPath: /opt/airflow/scripts
+  persistence:
+    enabled: false
+    existingClaim: null
+    size: 1Gi
+    storageClassName: null
+
+dbt:
+  mountPath: /opt/airflow/dbt
   persistence:
     enabled: false
     existingClaim: null

@@ -119,6 +119,18 @@ postgresql+psycopg2://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "airflow.
     secretKeyRef:
       name: polaris-init-service-credentials
       key: POLARIS_REALM
+- name: DBT_PROJECT_DIR
+  value: {{ .Values.dbt.mountPath | quote }}
+- name: DBT_PROFILES_DIR
+  value: {{ .Values.dbt.mountPath | quote }}
+- name: DBT_TRINO_HOST
+  value: {{ printf "%s-trino" .Release.Name | quote }}
+- name: DBT_TRINO_PORT
+  value: "8080"
+- name: DBT_TRINO_CATALOG
+  value: "iceberg"
+- name: DBT_TRINO_SCHEMA
+  value: "coins"
 {{- end }}
 
 {{- define "airflow.volumeMounts" -}}
@@ -131,6 +143,10 @@ postgresql+psycopg2://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@{{ include "airflow.
 {{- if or .Values.localUpload.enabled .Values.scripts.persistence.enabled }}
 - name: scripts
   mountPath: {{ .Values.scripts.mountPath }}
+{{- end }}
+{{- if or .Values.localUpload.enabled .Values.dbt.persistence.enabled }}
+- name: dbt
+  mountPath: {{ .Values.dbt.mountPath }}
 {{- end }}
 {{- end }}
 
@@ -145,12 +161,15 @@ initContainers:
       - -c
       - |
         set -eu
-        mkdir -p /work/dags /work/scripts
+        mkdir -p /work/dags /work/scripts /work/dbt
         if [ -f "/uploads/{{ .Values.localUpload.dagsArchiveKey }}" ]; then
           tar -xzf "/uploads/{{ .Values.localUpload.dagsArchiveKey }}" -C /work/dags
         fi
         if [ -f "/uploads/{{ .Values.localUpload.scriptsArchiveKey }}" ]; then
           tar -xzf "/uploads/{{ .Values.localUpload.scriptsArchiveKey }}" -C /work/scripts
+        fi
+        if [ -f "/uploads/{{ .Values.localUpload.dbtArchiveKey }}" ]; then
+          tar -xzf "/uploads/{{ .Values.localUpload.dbtArchiveKey }}" -C /work/dbt
         fi
     volumeMounts:
       - name: local-files
@@ -160,6 +179,8 @@ initContainers:
         mountPath: /work/dags
       - name: scripts
         mountPath: /work/scripts
+      - name: dbt
+        mountPath: /work/dbt
 {{- end }}
 {{- end }}
 
@@ -179,6 +200,8 @@ initContainers:
   emptyDir: {}
 - name: scripts
   emptyDir: {}
+- name: dbt
+  emptyDir: {}
 {{- else if .Values.dags.persistence.enabled }}
 - name: dags
   persistentVolumeClaim:
@@ -192,5 +215,10 @@ initContainers:
 - name: scripts
   persistentVolumeClaim:
     claimName: {{ .Values.scripts.persistence.existingClaim | default (printf "%s-scripts" (include "airflow.fullname" .)) }}
+{{- end }}
+{{- if .Values.dbt.persistence.enabled }}
+- name: dbt
+  persistentVolumeClaim:
+    claimName: {{ .Values.dbt.persistence.existingClaim | default (printf "%s-dbt" (include "airflow.fullname" .)) }}
 {{- end }}
 {{- end }}

@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: coins
+    database: "{{ env_var('DBT_TRINO_CATALOG', 'iceberg') }}"
+    schema: coins
+    tables:
+      - name: bronze_coins
+        description: Raw coin market data ingested from CoinGecko into Iceberg.
+        columns:
+          - name: id
+            tests:
+              - not_null
+          - name: symbol
+          - name: name
+          - name: price_usd
+          - name: market_cap
+          - name: volume_24h
+          - name: price_change_24h
+          - name: price_change_percentage_24h
+          - name: last_updated
+            tests:
+              - not_null

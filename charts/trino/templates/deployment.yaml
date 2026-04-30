@@ -38,6 +38,7 @@ spec:
               iceberg.rest-catalog.oauth2.scope=PRINCIPAL_ROLE:ALL
               iceberg.rest-catalog.oauth2.server-uri={{ include "trino.polarisOAuth2ServerUri" . }}
               iceberg.rest-catalog.vended-credentials-enabled=false
+              iceberg.register-table-procedure.enabled=true
               fs.native-s3.enabled=true
               s3.endpoint={{ include "trino.s3Endpoint" . }}
               s3.region=${AWS_REGION}

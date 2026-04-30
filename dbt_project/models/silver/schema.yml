@@ -1,0 +1,32 @@
+version: 2
+
+models:
+  - name: silver_coins
+    description: Cleaned daily coin market snapshots incrementally loaded from bronze_coins.
+    columns:
+      - name: coin_id
+        description: Stable CoinGecko coin identifier.
+        tests:
+          - not_null
+      - name: symbol
+        description: Lowercase trading symbol.
+        tests:
+          - not_null
+      - name: coin_name
+        description: Human-readable coin name.
+      - name: price_usd
+        description: Current coin price in USD.
+      - name: market_cap_usd
+        description: Market capitalization in USD.
+      - name: volume_24h_usd
+        description: Trading volume over the previous 24 hours in USD.
+      - name: price_change_24h_usd
+        description: Absolute price change over the previous 24 hours in USD.
+      - name: price_change_percentage_24h
+        description: Percentage price change over the previous 24 hours.
+      - name: last_updated_at
+        description: Source update timestamp.
+        tests:
+          - not_null
+      - name: silver_loaded_at
+        description: Timestamp when dbt materialized the silver row.

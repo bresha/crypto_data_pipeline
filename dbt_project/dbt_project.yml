@@ -1,0 +1,17 @@
+name: crypto_data_pipeline
+version: "1.0.0"
+config-version: 2
+
+profile: crypto_data_pipeline
+
+model-paths: ["models"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+
+clean-targets:
+  - target
+  - dbt_packages
+
+models:
+  crypto_data_pipeline:
+    +materialized: table

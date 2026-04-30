@@ -52,6 +52,12 @@ spec:
 
             - name: QUARKUS_HTTP_CORS_HEADERS
               value: "accept,authorization,content-type"
+            
+            - name: polaris.features.DROP_WITH_PURGE_ENABLED
+              value: "true"
+
+            - name: polaris.features.PURGE_VIEW_METADATA_ON_DROP
+              value: "false"
 
           volumeMounts:
             - name: polaris-data

@@ -7,7 +7,7 @@ ARG AWS_SDK_BUNDLE_VERSION=2.25.0
 
 USER root
 
-# Install Java 17 and Spark client tooling required by SparkSubmitOperator.
+# Install Java 17 and Spark client tooling required by spark-submit.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -28,13 +28,13 @@ COPY docker/cache/jars/iceberg-aws-${ICEBERG_VERSION}.jar /opt/spark/jars/
 # Environment variables for Spark
 ENV SPARK_HOME=/opt/spark
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-ENV PATH="${JAVA_HOME}/bin:${SPARK_HOME}/bin:${SPARK_HOME}/sbin:${PATH}"
+ENV PATH="/home/airflow/.local/bin:${JAVA_HOME}/bin:${SPARK_HOME}/bin:${SPARK_HOME}/sbin:${PATH}"
 
 USER airflow
 
-# Airflow needs the Spark provider; PySpark is kept aligned with the Spark client.
+# Install dbt in the main Airflow environment.
 RUN pip install --no-cache-dir \
-    "apache-airflow-providers-apache-spark>=4.8.0,<5.0.0" \
-    "pyspark==${SPARK_VERSION}" \
+    "dbt-core==1.9.10" \
+    "dbt-trino==1.9.3" \
     requests \
     pydantic

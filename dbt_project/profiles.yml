@@ -1,0 +1,13 @@
+crypto_data_pipeline:
+  target: "{{ env_var('DBT_TARGET', 'dev') }}"
+  outputs:
+    dev:
+      type: trino
+      method: none
+      user: "{{ env_var('DBT_TRINO_USER', 'airflow') }}"
+      host: "{{ env_var('DBT_TRINO_HOST', 'lakehouse-dev-trino') }}"
+      port: "{{ env_var('DBT_TRINO_PORT', '8080') | int }}"
+      database: "{{ env_var('DBT_TRINO_CATALOG', 'iceberg') }}"
+      schema: "{{ env_var('DBT_TRINO_SCHEMA', 'coins') }}"
+      http_scheme: "{{ env_var('DBT_TRINO_HTTP_SCHEME', 'http') }}"
+      threads: "{{ env_var('DBT_THREADS', '4') | int }}"
