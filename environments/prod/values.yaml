@@ -7,17 +7,18 @@ global:
 minio:
   enabled: true
   image:
-    tag: RELEASE.2025-09-07T16-13-09Z.hotfix.7aa24e772
+    repository: minio/minio
+    tag: latest
     pullPolicy: IfNotPresent
   persistence:
     size: 500Gi
-    storageClassName: standard-rwo  # Change to your production storage class
+    storageClassName: local-path
 
 polaris:
   enabled: true
   persistence:
     size: 100Gi
-    storageClassName: standard-rwo
+    storageClassName: local-path
 
 spark:
   enabled: true
@@ -33,10 +34,10 @@ spark-jupyter:
   persistence:
     notebooks:
       size: 100Gi
-      storageClassName: standard-rwo
+      storageClassName: local-path
     warehouse:
       size: 500Gi
-      storageClassName: standard-rwo
+      storageClassName: local-path
 
 airflow:
   enabled: true
@@ -47,11 +48,11 @@ airflow:
   postgresql:
     persistence:
       size: 100Gi
-      storageClassName: standard-rwo
+      storageClassName: local-path
   logs:
     persistence:
       size: 100Gi
-      storageClassName: standard-rwo
+      storageClassName: local-path
 
 trino:
   enabled: true
@@ -61,7 +62,7 @@ superset:
   postgresql:
     persistence:
       size: 100Gi
-      storageClassName: standard-rwo
+      storageClassName: local-path
   persistence:
     size: 100Gi
-    storageClassName: standard-rwo
+    storageClassName: local-path

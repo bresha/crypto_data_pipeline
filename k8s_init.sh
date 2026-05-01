@@ -13,6 +13,8 @@ ENVIRONMENT=""
 SKIP_DOCKER="${SKIP_DOCKER:-false}"
 SKIP_HELM_DEPS="${SKIP_HELM_DEPS:-false}"
 SKIP_LOCAL_UPLOAD="${SKIP_LOCAL_UPLOAD:-false}"
+SKIP_AIRFLOW_DAG_RUN="${SKIP_AIRFLOW_DAG_RUN:-false}"
+SKIP_SUPERSET_IMPORT="${SKIP_SUPERSET_IMPORT:-false}"
 DRY_RUN="${DRY_RUN:-false}"
 
 # Configuration
@@ -24,6 +26,12 @@ HADOOP_PROFILE=hadoop3
 ICEBERG_VERSION=1.8.0
 AWS_SDK_BUNDLE_VERSION=2.25.0
 DOCKER_CACHE_DIR="docker/cache"
+SUPERSET_DATASOURCES_EXPORT="${SUPERSET_DATASOURCES_EXPORT:-exports/datasources_export.zip}"
+SUPERSET_DASHBOARDS_EXPORT="${SUPERSET_DASHBOARDS_EXPORT:-exports/dashboard_export.zip}"
+SUPERSET_IMPORT_USER="${SUPERSET_IMPORT_USER:-}"
+AIRFLOW_DAG_ID="${AIRFLOW_DAG_ID:-coins_pipeline}"
+AIRFLOW_DAG_RUN_TIMEOUT_SECONDS="${AIRFLOW_DAG_RUN_TIMEOUT_SECONDS:-1800}"
+AIRFLOW_DAG_RUN_POLL_SECONDS="${AIRFLOW_DAG_RUN_POLL_SECONDS:-15}"
 
 # Functions
 print_header() {
@@ -69,6 +77,360 @@ download_if_missing() {
   print_success "Cached $(basename "$destination")"
 }
 
+get_superset_pod() {
+  kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --selector "app.kubernetes.io/name=superset,app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=bi" \
+    --field-selector status.phase=Running \
+    --output jsonpath='{.items[0].metadata.name}'
+}
+
+get_airflow_scheduler_pod() {
+  kubectl get pods \
+    --namespace "$NAMESPACE" \
+    --selector "app.kubernetes.io/name=airflow,app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=scheduler" \
+    --field-selector status.phase=Running \
+    --output jsonpath='{.items[0].metadata.name}'
+}
+
+get_airflow_dag_run_state() {
+  local airflow_pod="$1"
+  local dag_id="$2"
+  local run_id="$3"
+
+  kubectl exec \
+    --namespace "$NAMESPACE" \
+    "$airflow_pod" \
+    --container airflow-scheduler \
+    -- python -c '
+import sys
+
+from airflow.models.dagrun import DagRun
+from airflow.utils.session import create_session
+
+dag_id = sys.argv[1]
+run_id = sys.argv[2]
+
+with create_session() as session:
+    dag_run = (
+        session.query(DagRun)
+        .filter(DagRun.dag_id == dag_id, DagRun.run_id == run_id)
+        .one_or_none()
+    )
+    print(dag_run.state if dag_run else "missing")
+' "$dag_id" "$run_id"
+}
+
+get_airflow_active_dag_run() {
+  local airflow_pod="$1"
+  local dag_id="$2"
+
+  kubectl exec \
+    --namespace "$NAMESPACE" \
+    "$airflow_pod" \
+    --container airflow-scheduler \
+    -- python -c '
+import sys
+
+from airflow.models.dagrun import DagRun
+from airflow.utils.session import create_session
+
+dag_id = sys.argv[1]
+
+with create_session() as session:
+    dag_run = (
+        session.query(DagRun)
+        .filter(DagRun.dag_id == dag_id, DagRun.state.in_(("queued", "running")))
+        .order_by(DagRun.execution_date.desc())
+        .first()
+    )
+    if dag_run:
+        print(f"{dag_run.run_id}\t{dag_run.state}")
+' "$dag_id"
+}
+
+get_airflow_successful_dag_run_today() {
+  local airflow_pod="$1"
+  local dag_id="$2"
+
+  kubectl exec \
+    --namespace "$NAMESPACE" \
+    "$airflow_pod" \
+    --container airflow-scheduler \
+    -- python -c '
+import sys
+
+from airflow.models.dagrun import DagRun
+from airflow.utils import timezone
+from airflow.utils.session import create_session
+
+dag_id = sys.argv[1]
+today = timezone.utcnow().date()
+
+with create_session() as session:
+    dag_runs = (
+        session.query(DagRun)
+        .filter(DagRun.dag_id == dag_id, DagRun.state == "success")
+        .order_by(DagRun.execution_date.desc())
+        .all()
+    )
+    for dag_run in dag_runs:
+        completed_at = dag_run.end_date or dag_run.execution_date
+        if completed_at and completed_at.date() == today:
+            print(f"{dag_run.run_id}\t{dag_run.state}")
+            break
+' "$dag_id"
+}
+
+run_airflow_dag() {
+  print_header "Airflow DAG Run"
+
+  kubectl rollout status "deployment/$RELEASE-airflow-scheduler" \
+    --namespace "$NAMESPACE" \
+    --timeout=300s
+
+  kubectl wait pod \
+    --namespace "$NAMESPACE" \
+    --selector "app.kubernetes.io/name=airflow,app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=scheduler" \
+    --for=condition=Ready \
+    --timeout=300s
+
+  local airflow_pod
+  airflow_pod="$(get_airflow_scheduler_pod)"
+
+  if [[ -z "$airflow_pod" ]]; then
+    print_error "Could not find a running Airflow scheduler pod in namespace $NAMESPACE"
+    exit 1
+  fi
+
+  print_warning "Using Airflow scheduler pod: $airflow_pod"
+
+  local dag_found=false
+  for _ in {1..60}; do
+    if kubectl exec \
+      --namespace "$NAMESPACE" \
+      "$airflow_pod" \
+      --container airflow-scheduler \
+      -- airflow dags list | grep -q "$AIRFLOW_DAG_ID"; then
+      dag_found=true
+      break
+    fi
+    sleep 5
+  done
+
+  if [[ "$dag_found" != "true" ]]; then
+    print_error "Airflow DAG not found after waiting: $AIRFLOW_DAG_ID"
+    exit 1
+  fi
+
+  local run_id
+  run_id="k8s_init_${ENVIRONMENT}_$(date -u +%Y%m%dT%H%M%SZ)"
+
+  kubectl exec \
+    --namespace "$NAMESPACE" \
+    "$airflow_pod" \
+    --container airflow-scheduler \
+    -- airflow dags unpause "$AIRFLOW_DAG_ID"
+
+  local active_run
+  active_run="$(get_airflow_active_dag_run "$airflow_pod" "$AIRFLOW_DAG_ID" | tail -n 1)"
+
+  if [[ -n "$active_run" ]]; then
+    run_id="$(awk '{print $1}' <<< "$active_run")"
+    local active_state
+    active_state="$(awk '{print $2}' <<< "$active_run")"
+    print_warning "Airflow DAG already active: $AIRFLOW_DAG_ID / $run_id ($active_state)"
+  else
+    local successful_run_today
+    successful_run_today="$(get_airflow_successful_dag_run_today "$airflow_pod" "$AIRFLOW_DAG_ID" | tail -n 1)"
+
+    if [[ -n "$successful_run_today" ]]; then
+      run_id="$(awk '{print $1}' <<< "$successful_run_today")"
+      print_success "Airflow DAG already completed today: $AIRFLOW_DAG_ID / $run_id"
+      return
+    fi
+
+    kubectl exec \
+      --namespace "$NAMESPACE" \
+      "$airflow_pod" \
+      --container airflow-scheduler \
+      -- airflow dags trigger "$AIRFLOW_DAG_ID" --run-id "$run_id"
+
+    print_warning "Triggered Airflow DAG run: $AIRFLOW_DAG_ID / $run_id"
+  fi
+
+  local deadline
+  deadline=$((SECONDS + AIRFLOW_DAG_RUN_TIMEOUT_SECONDS))
+  local state="missing"
+
+  while (( SECONDS < deadline )); do
+    state="$(get_airflow_dag_run_state "$airflow_pod" "$AIRFLOW_DAG_ID" "$run_id" | tail -n 1)"
+    case "$state" in
+      success)
+        print_success "Airflow DAG run finished successfully: $run_id"
+        return
+        ;;
+      failed)
+        print_error "Airflow DAG run failed: $run_id"
+        exit 1
+        ;;
+      queued|running|scheduled|missing)
+        print_warning "Airflow DAG run state: $state"
+        ;;
+      *)
+        print_warning "Airflow DAG run state: $state"
+        ;;
+    esac
+    sleep "$AIRFLOW_DAG_RUN_POLL_SECONDS"
+  done
+
+  print_error "Timed out waiting for Airflow DAG run: $run_id"
+  exit 1
+}
+
+prepare_superset_import_bundle() {
+  local source_zip="$1"
+  local output_zip="$2"
+  local trino_sqlalchemy_uri="$3"
+  local work_dir="$4"
+  local bundle_dir="$work_dir/bundle"
+
+  mkdir -p "$bundle_dir"
+  unzip -q "$source_zip" -d "$bundle_dir"
+
+  while IFS= read -r database_config; do
+    local tmp_config="${database_config}.tmp"
+    awk -v uri="$trino_sqlalchemy_uri" '
+      /^sqlalchemy_uri:/ {
+        print "sqlalchemy_uri: " uri
+        next
+      }
+      { print }
+    ' "$database_config" > "$tmp_config"
+    mv "$tmp_config" "$database_config"
+  done < <(find "$bundle_dir" -path "*/databases/*.yaml" -type f)
+
+  (
+    cd "$bundle_dir"
+    zip -qr "$output_zip" .
+  )
+}
+
+import_superset_assets() {
+  if [[ ! -f "$SUPERSET_DATASOURCES_EXPORT" ]]; then
+    print_warning "Superset datasources export not found: $SUPERSET_DATASOURCES_EXPORT"
+    print_warning "Skipping Superset asset import"
+    return
+  fi
+
+  if [[ ! -f "$SUPERSET_DASHBOARDS_EXPORT" ]]; then
+    print_warning "Superset dashboards export not found: $SUPERSET_DASHBOARDS_EXPORT"
+    print_warning "Skipping Superset asset import"
+    return
+  fi
+
+  print_header "Superset Asset Import"
+
+  if ! command -v unzip &> /dev/null; then
+    print_error "unzip is required to prepare Superset import bundles"
+    exit 1
+  fi
+
+  if ! command -v zip &> /dev/null; then
+    print_error "zip is required to prepare Superset import bundles"
+    exit 1
+  fi
+
+  kubectl rollout status "deployment/$RELEASE-superset" \
+    --namespace "$NAMESPACE" \
+    --timeout=300s
+
+  kubectl wait pod \
+    --namespace "$NAMESPACE" \
+    --selector "app.kubernetes.io/name=superset,app.kubernetes.io/instance=$RELEASE,app.kubernetes.io/component=bi" \
+    --for=condition=Ready \
+    --timeout=300s
+
+  local superset_pod
+  superset_pod="$(get_superset_pod)"
+
+  if [[ -z "$superset_pod" ]]; then
+    print_error "Could not find a running Superset pod in namespace $NAMESPACE"
+    exit 1
+  fi
+
+  print_warning "Using Superset pod: $superset_pod"
+
+  local import_user
+  import_user="$SUPERSET_IMPORT_USER"
+  if [[ -z "$import_user" ]]; then
+    import_user="$(
+      kubectl get secret "$SECRET_NAME" \
+        --namespace "$NAMESPACE" \
+        --output jsonpath='{.data.SUPERSET_ADMIN_USERNAME}' | base64 --decode
+    )"
+  fi
+  if [[ -z "$import_user" ]]; then
+    import_user="admin"
+  fi
+
+  local trino_sqlalchemy_uri
+  trino_sqlalchemy_uri="$(
+    kubectl exec \
+      --namespace "$NAMESPACE" \
+      "$superset_pod" \
+      --container superset \
+      -- printenv TRINO_SQLALCHEMY_URI
+  )"
+
+  if [[ -z "$trino_sqlalchemy_uri" ]]; then
+    print_error "Could not read TRINO_SQLALCHEMY_URI from Superset pod"
+    exit 1
+  fi
+
+  local tmp_dir
+  tmp_dir="$(mktemp -d)"
+  local patched_datasources_export="$tmp_dir/datasources_export.zip"
+  local patched_dashboards_export="$tmp_dir/dashboard_export.zip"
+
+  prepare_superset_import_bundle \
+    "$SUPERSET_DATASOURCES_EXPORT" \
+    "$patched_datasources_export" \
+    "$trino_sqlalchemy_uri" \
+    "$tmp_dir/datasources"
+
+  prepare_superset_import_bundle \
+    "$SUPERSET_DASHBOARDS_EXPORT" \
+    "$patched_dashboards_export" \
+    "$trino_sqlalchemy_uri" \
+    "$tmp_dir/dashboards"
+
+  kubectl cp \
+    "$patched_datasources_export" \
+    "$NAMESPACE/$superset_pod:/tmp/datasources_export.zip" \
+    --container superset
+
+  kubectl cp \
+    "$patched_dashboards_export" \
+    "$NAMESPACE/$superset_pod:/tmp/dashboard_export.zip" \
+    --container superset
+
+  kubectl exec \
+    --namespace "$NAMESPACE" \
+    "$superset_pod" \
+    --container superset \
+    -- superset import-datasources -p /tmp/datasources_export.zip -u "$import_user"
+
+  kubectl exec \
+    --namespace "$NAMESPACE" \
+    "$superset_pod" \
+    --container superset \
+    -- superset import-dashboards -p /tmp/dashboard_export.zip -u "$import_user"
+
+  rm -rf "$tmp_dir"
+  print_success "Imported Superset datasources and dashboards"
+}
+
 prepare_docker_cache() {
   local spark_archive="${DOCKER_CACHE_DIR}/spark/spark-${SPARK_VERSION}-bin-${HADOOP_PROFILE}.tgz"
   local iceberg_runtime_jar="${DOCKER_CACHE_DIR}/jars/iceberg-spark-runtime-3.5_2.12-${ICEBERG_VERSION}.jar"
@@ -103,6 +465,10 @@ Options:
   --skip-docker       Skip Docker build & push
   --skip-helm-deps    Skip Helm dependency update
   --skip-local-upload Skip uploading local dags/ and src/ to Airflow
+  --skip-airflow-dag-run
+                      Skip unpausing, triggering, and waiting for Airflow DAG
+  --skip-superset-import
+                      Skip importing exports/*.zip into Superset
   --dry-run          Show what would be deployed (helm dry-run)
   -h, --help         Show this help message
 
@@ -126,6 +492,14 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-local-upload)
       SKIP_LOCAL_UPLOAD=true
+      shift
+      ;;
+    --skip-airflow-dag-run)
+      SKIP_AIRFLOW_DAG_RUN=true
+      shift
+      ;;
+    --skip-superset-import)
+      SKIP_SUPERSET_IMPORT=true
       shift
       ;;
     --dry-run)
@@ -196,6 +570,8 @@ echo -e "Airflow version: ${GREEN}$AIRFLOW_VERSION${NC}"
 [[ "$SKIP_DOCKER" == "true" ]] && echo -e "Docker:          ${YELLOW}SKIPPED${NC}"
 [[ "$SKIP_HELM_DEPS" == "true" ]] && echo -e "Helm deps:       ${YELLOW}SKIPPED${NC}"
 [[ "$SKIP_LOCAL_UPLOAD" == "true" ]] && echo -e "Local upload:    ${YELLOW}SKIPPED${NC}"
+[[ "$SKIP_AIRFLOW_DAG_RUN" == "true" ]] && echo -e "Airflow DAG run: ${YELLOW}SKIPPED${NC}"
+[[ "$SKIP_SUPERSET_IMPORT" == "true" ]] && echo -e "Superset import: ${YELLOW}SKIPPED${NC}"
 [[ "$DRY_RUN" == "true" ]] && echo -e "Mode:            ${YELLOW}DRY-RUN${NC}"
 
 # Docker build & push
@@ -383,6 +759,14 @@ if [[ "$DRY_RUN" != "true" ]]; then
     --namespace "$NAMESPACE" \
     --timeout=180s
   print_success "Secret-consuming deployments refreshed"
+
+  if [[ "$SKIP_AIRFLOW_DAG_RUN" != "true" ]]; then
+    run_airflow_dag
+  fi
+
+  if [[ "$SKIP_SUPERSET_IMPORT" != "true" ]]; then
+    import_superset_assets
+  fi
 fi
 
 # Summary
