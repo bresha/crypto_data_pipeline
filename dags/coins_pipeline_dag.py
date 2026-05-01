@@ -1,8 +1,9 @@
-from airflow import DAG
-from airflow.operators.bash import BashOperator
 from datetime import datetime, timedelta
 import os
 import shlex
+
+from airflow import DAG
+from airflow.operators.bash import BashOperator
 
 DBT_PROJECT_DIR = os.environ["DBT_PROJECT_DIR"]
 DBT_PROFILES_DIR = os.environ["DBT_PROFILES_DIR"]
@@ -11,7 +12,7 @@ DBT_TARGET_PATH = os.environ["DBT_TARGET_PATH"]
 DBT_LOG_PATH = os.environ["DBT_LOG_PATH"]
 SPARK_MASTER_URL = os.environ["SPARK_MASTER_URL"]
 
-spark_submit_command = " ".join(
+COINS_BRONZE_INGEST_COMMAND = " ".join(
     [
         "spark-submit",
         "--master",
@@ -24,6 +25,36 @@ spark_submit_command = " ".join(
     ]
 )
 
+BUILD_SILVER_COINS_COMMAND = " ".join(
+    [
+        "set -euxo pipefail;",
+        "mkdir -p",
+        shlex.quote(DBT_TARGET_PATH),
+        shlex.quote(DBT_LOG_PATH) + ";",
+        "cd",
+        shlex.quote(DBT_PROJECT_DIR) + ";",
+        shlex.quote(DBT_BIN),
+        "build",
+        "--profiles-dir",
+        shlex.quote(DBT_PROFILES_DIR),
+        "--target-path",
+        shlex.quote(DBT_TARGET_PATH),
+        "--log-path",
+        shlex.quote(DBT_LOG_PATH),
+        "--select",
+        "silver_coins",
+    ]
+)
+
+DBT_ENV = {
+    **os.environ,
+    "DBT_PROJECT_DIR": DBT_PROJECT_DIR,
+    "DBT_PROFILES_DIR": DBT_PROFILES_DIR,
+    "DBT_BIN": DBT_BIN,
+    "DBT_TARGET_PATH": DBT_TARGET_PATH,
+    "DBT_LOG_PATH": DBT_LOG_PATH,
+}
+
 default_args = {
     "start_date": datetime(2024, 1, 1),
     "retries": 3,
@@ -31,37 +62,21 @@ default_args = {
 }
 
 with DAG(
-    dag_id="coins_bronze_pipeline",
+    dag_id="coins_pipeline",
     default_args=default_args,
     schedule="@daily",
     catchup=False,
 ) as dag:
 
-    run_pipeline = BashOperator(
-        task_id="run_coins_pipeline",
-        bash_command=spark_submit_command,
+    ingest_bronze_coins = BashOperator(
+        task_id="ingest_bronze_coins",
+        bash_command=COINS_BRONZE_INGEST_COMMAND,
     )
 
     build_silver_coins = BashOperator(
         task_id="build_silver_coins",
-        bash_command=(
-            "set -euxo pipefail; "
-            f"mkdir -p {DBT_TARGET_PATH} {DBT_LOG_PATH}; "
-            f"cd {DBT_PROJECT_DIR}; "
-            f"{DBT_BIN} build "
-            f"--profiles-dir {DBT_PROFILES_DIR} "
-            f"--target-path {DBT_TARGET_PATH} "
-            f"--log-path {DBT_LOG_PATH} "
-            "--select silver_coins"
-        ),
-        env={
-            **os.environ,
-            "DBT_PROJECT_DIR": DBT_PROJECT_DIR,
-            "DBT_PROFILES_DIR": DBT_PROFILES_DIR,
-            "DBT_BIN": DBT_BIN,
-            "DBT_TARGET_PATH": DBT_TARGET_PATH,
-            "DBT_LOG_PATH": DBT_LOG_PATH,
-        },
+        bash_command=BUILD_SILVER_COINS_COMMAND,
+        env=DBT_ENV,
     )
 
-    run_pipeline >> build_silver_coins
+    ingest_bronze_coins >> build_silver_coins
