@@ -1,0 +1,70 @@
+version: 2
+
+models:
+  - name: gold_coin_daily_performance
+    description: Daily coin performance metrics, ranks, shares, tiers, and flags derived from silver_coins.
+    columns:
+      - name: coin_id
+        description: Stable CoinGecko coin identifier.
+        tests:
+          - not_null
+      - name: snapshot_date
+        description: Date grain used for merging one gold row per coin per source day.
+        tests:
+          - not_null
+      - name: symbol
+        description: Lowercase trading symbol.
+        tests:
+          - not_null
+      - name: coin_name
+        description: Human-readable coin name.
+      - name: price_usd
+        description: Current coin price in USD.
+      - name: market_cap_usd
+        description: Market capitalization in USD.
+      - name: volume_24h_usd
+        description: Trading volume over the previous 24 hours in USD.
+      - name: price_change_24h_usd
+        description: Absolute price change over the previous 24 hours in USD.
+      - name: price_change_percentage_24h
+        description: Percentage price change over the previous 24 hours.
+      - name: market_cap_rank
+        description: Daily rank by descending market capitalization.
+        tests:
+          - not_null
+      - name: volume_rank
+        description: Daily rank by descending trading volume.
+        tests:
+          - not_null
+      - name: price_change_rank
+        description: Daily rank by descending 24-hour percentage price change.
+        tests:
+          - not_null
+      - name: market_cap_share
+        description: Coin market cap as a share of total tracked market cap for the day.
+      - name: volume_share
+        description: Coin 24-hour volume as a share of total tracked 24-hour volume for the day.
+      - name: market_cap_tier
+        description: Market capitalization tier bucket.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['large_cap', 'mid_cap', 'small_cap']
+      - name: performance_bucket
+        description: Daily percentage performance bucket.
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['strong_gainer', 'gainer', 'loser', 'strong_loser']
+      - name: is_top_10_market_cap
+        description: True when the coin is ranked in the daily top 10 by market capitalization.
+        tests:
+          - not_null
+      - name: last_updated_at
+        description: Source update timestamp from silver.
+        tests:
+          - not_null
+      - name: silver_loaded_at
+        description: Timestamp when dbt materialized the upstream silver row.
+      - name: gold_loaded_at
+        description: Timestamp when dbt materialized the gold row.

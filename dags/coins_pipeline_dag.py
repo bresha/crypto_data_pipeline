@@ -25,7 +25,7 @@ COINS_BRONZE_INGEST_COMMAND = " ".join(
     ]
 )
 
-BUILD_SILVER_COINS_COMMAND = " ".join(
+BUILD_COINS_MODELS_COMMAND = " ".join(
     [
         "set -euxo pipefail;",
         "mkdir -p",
@@ -42,7 +42,7 @@ BUILD_SILVER_COINS_COMMAND = " ".join(
         "--log-path",
         shlex.quote(DBT_LOG_PATH),
         "--select",
-        "silver_coins",
+        "silver_coins+",
     ]
 )
 
@@ -73,10 +73,10 @@ with DAG(
         bash_command=COINS_BRONZE_INGEST_COMMAND,
     )
 
-    build_silver_coins = BashOperator(
-        task_id="build_silver_coins",
-        bash_command=BUILD_SILVER_COINS_COMMAND,
+    build_coins_models = BashOperator(
+        task_id="build_coins_models",
+        bash_command=BUILD_COINS_MODELS_COMMAND,
         env=DBT_ENV,
     )
 
-    ingest_bronze_coins >> build_silver_coins
+    ingest_bronze_coins >> build_coins_models

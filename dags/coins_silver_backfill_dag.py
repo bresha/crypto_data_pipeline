@@ -41,7 +41,7 @@ with DAG(
             f"--profiles-dir {DBT_PROFILES_DIR} "
             f"--target-path {DBT_TARGET_PATH} "
             f"--log-path {DBT_LOG_PATH} "
-            "--select silver_coins "
+            "--select silver_coins+ "
             '--vars "{'
             '\\"backfill_start_date\\": \\"$BACKFILL_START_DATE\\", '
             '\\"backfill_end_date\\": \\"$BACKFILL_END_DATE\\"'
