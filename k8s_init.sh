@@ -363,6 +363,28 @@ fi
 helm "${HELM_ARGS[@]}"
 print_success "Helm deployment completed"
 
+if [[ "$DRY_RUN" != "true" ]]; then
+  print_header "Refreshing Secret Consumers"
+  kubectl wait job "$RELEASE-polaris-init" \
+    --namespace "$NAMESPACE" \
+    --for=condition=complete \
+    --timeout=120s
+
+  kubectl rollout restart \
+    "deployment/$RELEASE-airflow-scheduler" \
+    "deployment/$RELEASE-airflow-webserver" \
+    "deployment/$RELEASE-spark-jupyter" \
+    "deployment/$RELEASE-spark-master" \
+    "deployment/$RELEASE-spark-worker" \
+    "deployment/$RELEASE-trino" \
+    --namespace "$NAMESPACE"
+
+  kubectl rollout status "deployment/$RELEASE-trino" \
+    --namespace "$NAMESPACE" \
+    --timeout=180s
+  print_success "Secret-consuming deployments refreshed"
+fi
+
 # Summary
 print_header "Deployment Summary"
 echo -e "Environment:    ${GREEN}$ENVIRONMENT${NC}"
